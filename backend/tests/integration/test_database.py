@@ -12,6 +12,14 @@ pytestmark = [
 ]
 
 
+def head_revision() -> str:
+    from alembic.script import ScriptDirectory
+
+    from hub.cli import _alembic_config
+
+    return ScriptDirectory.from_config(_alembic_config()).get_current_head()
+
+
 @pytest.fixture(scope="module", autouse=True)
 def migrated():
     from alembic import command
@@ -30,7 +38,7 @@ async def test_baseline_creates_pgvector_and_queue():
         await get_engine().dispose()
     assert s.pgvector_version is not None
     assert s.queue_ready
-    assert s.migration == "0001"
+    assert s.migration == head_revision()
 
 
 async def test_upgrade_is_idempotent():

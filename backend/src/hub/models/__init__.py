@@ -18,3 +18,22 @@ NAMING_CONVENTION = {
 
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+# Imported last: these modules import Base from here.
+from hub.models.catalog import Announcement, Author, Paper, PaperAuthor, PaperVersion  # noqa: E402
+from hub.models.documents import Document  # noqa: E402
+from hub.models.operations import IngestionRun  # noqa: E402
+from hub.models.users import User  # noqa: E402
+
+__all__ = [
+    "Announcement",
+    "Author",
+    "Base",
+    "Document",
+    "IngestionRun",
+    "Paper",
+    "PaperAuthor",
+    "PaperVersion",
+    "User",
+]

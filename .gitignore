@@ -1,6 +1,7 @@
 # Secrets
 .env
 .env.*
+!.env.example
 
 # Python
 __pycache__/
@@ -8,10 +9,19 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+.pytest_cache/
+.ruff_cache/
 
 # Virtual environments
 .venv/
 venv/
+
+# Frontend
+node_modules/
+frontend/dist/
+
+# App data: PDFs, uploads, model cache
+data/
 
 # Local tool settings
 .claude/settings.local.json

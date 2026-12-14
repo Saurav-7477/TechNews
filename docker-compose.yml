@@ -1,0 +1,75 @@
+# ArXiv Intelligence Hub: postgres (+pgvector), migrate (one-shot), api, worker, web.
+#   docker compose up -d --build     then open http://localhost:8088
+#
+# Credentials come from the repo-root .env (see .env.example). Host ports avoid local
+# services: Postgres on 5434 (local servers use 5432/5433), web on 8088 (EDB's PEM web
+# server holds 8080). Override with POSTGRES_HOST_PORT / WEB_PORT.
+
+name: arxiv-hub
+
+x-backend: &backend
+  build: ./backend
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: ""          # ignore any host DATABASE_URL in .env; use the service below
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    DATA_DIR: /data
+  volumes:
+    - ./data:/data
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg19
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hub}
+      POSTGRES_DB: ${POSTGRES_DB:-hub}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: ["hub", "db", "upgrade"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: ["hub", "api", "--host", "0.0.0.0", "--port", "8000", "--no-reload"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *backend
+    command: ["hub", "worker", "run"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8088}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  pgdata:

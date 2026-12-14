@@ -37,8 +37,14 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
 
-    # Used from Phase 1 (ingestion) and Phase 3 (AI); optional until then.
+    # arXiv access. The contact address goes in the User-Agent, as arXiv asks of automated
+    # clients; ingestion refuses to run without it. The 3-second interval is arXiv's limit.
     arxiv_contact_email: str | None = None
+    arxiv_min_interval_seconds: float = 3.0
+    arxiv_max_attempts: int = 5
+    arxiv_timeout_seconds: float = 60.0
+
+    # Phase 3 (AI).
     anthropic_api_key: SecretStr | None = None
 
     @model_validator(mode="after")

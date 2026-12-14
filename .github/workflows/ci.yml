@@ -1,9 +1,9 @@
 name: CI
 
+# Every push to any branch is checked. A pull request shows the result of the latest
+# push to its branch, so a separate pull_request trigger would only run everything twice.
 on:
   push:
-    branches: [main]
-  pull_request:
 
 jobs:
   backend:

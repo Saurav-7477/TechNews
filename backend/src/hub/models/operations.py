@@ -1,4 +1,4 @@
-"""Operational records: one row per ingestion run, with counts and errors."""
+"""Operational records: ingestion runs, and the shared clock behind rate limits."""
 
 from datetime import date, datetime
 from typing import Any
@@ -30,3 +30,13 @@ class IngestionRun(Base):
         ),
         Index("ix_ingestion_runs_source_target_date", "source", "target_date"),
     )
+
+
+class RateLimit(Base):
+    """One row per external service. Locking the row serialises requests across every
+    process and machine using this database; last_request_at spaces them out."""
+
+    __tablename__ = "rate_limits"
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)  # e.g. "arxiv"
+    last_request_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

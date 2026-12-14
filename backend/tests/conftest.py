@@ -14,8 +14,8 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL or "postgresql://hub:hub@127.0.0.
 os.environ["ENVIRONMENT"] = "test"
 
 
-def pytest_asyncio_loop_factories(config, item):
+if sys.platform == "win32":
     # psycopg's async mode (procrastinate) does not work on Windows' default Proactor loop.
-    if sys.platform == "win32":
+    # Defined only on Windows: pytest-asyncio rejects a hook that returns None.
+    def pytest_asyncio_loop_factories(config, item):
         return {"selector": asyncio.SelectorEventLoop}
-    return None

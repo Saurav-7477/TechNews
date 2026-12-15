@@ -17,7 +17,7 @@ from hub.ingestion.http import ArxivClient
 from hub.ingestion.ratelimit import LocalRateLimiter
 from hub.ingestion.rss import RssFeed, RssItem
 from hub.ingestion.store import AnnouncementRow, store_batch
-from hub.models import Announcement, Author, Paper, PaperAuthor, PaperVersion
+from hub.models import Announcement, Author, Document, Paper, PaperAuthor, PaperVersion
 
 pytestmark = [
     pytest.mark.integration,
@@ -121,6 +121,7 @@ async def test_storing_twice_changes_nothing(engine):
     assert await scalar(engine, select(func.count()).select_from(PaperVersion)) == 4
     assert await scalar(engine, select(func.count()).select_from(PaperAuthor)) == 9
     assert await scalar(engine, select(func.count()).select_from(Author)) == 9
+    assert await scalar(engine, select(func.count()).select_from(Document)) == 2  # PDFs queued
 
 
 async def test_newer_version_updates_and_keeps_license(engine):

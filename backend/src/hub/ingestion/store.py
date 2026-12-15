@@ -9,8 +9,9 @@ considers identity.
     paper_authors   (paper, position)               rewritten from the latest metadata
     announcements   (paper, date, category)         one row per followed category per day
 
-A version we have not seen before is reported in IngestStats.new_versions; that is the list
-of PDFs to download. Nothing is downloaded twice, because a known version is never "new".
+A version we have not seen before is reported in IngestStats.new_versions and gets a
+'pending' documents row: the queue of PDFs to download (pdf.py). Nothing is downloaded
+twice, because a known version is never "new". Only the latest version's PDF is queued.
 
 The caller owns the transaction: pass a connection inside `engine.begin()`, one per batch.
 """
@@ -27,7 +28,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from hub.ingestion.api import ArxivEntry
-from hub.models import Announcement, Author, Paper, PaperAuthor, PaperVersion
+from hub.models import Announcement, Author, Document, Paper, PaperAuthor, PaperVersion
 
 log = logging.getLogger(__name__)
 
@@ -208,6 +209,12 @@ async def store_batch(
         if entry.version in added:
             stats.new_versions.append(
                 NewVersion(paper_id, entry.arxiv_id, entry.version, entry.pdf_url())
+            )
+            # Queue the PDF in the same transaction, so a stored version is never forgotten.
+            await conn.execute(
+                insert(Document)
+                .values(source="arxiv", paper_id=paper_id, version=entry.version)
+                .on_conflict_do_nothing(index_elements=[Document.paper_id, Document.version])
             )
         stats.authors_linked += await _link_authors(conn, paper_id, entry.authors)
 

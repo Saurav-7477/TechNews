@@ -46,6 +46,26 @@ uv run hub worker ping     # queue a test job; the worker logs "ping: pong"
 Frontend (needs Node 24): `cd frontend; npm install; npm run dev`, then open
 http://localhost:5173. Vite proxies `/api` to the local API.
 
+## Ingesting arXiv
+
+Set `ARXIV_CONTACT_EMAIL` first (arXiv asks automated clients for a contact). Categories come
+from `ARXIV_CATEGORIES` (default `cs.LG,cs.AI,cs.CV,cs.MA`). All arXiv traffic shares one
+limiter: one request every 3 seconds, across every process.
+
+```powershell
+uv run hub ingest today                       # today's announcements, then their PDFs
+uv run hub ingest today --no-pdfs             # metadata only
+uv run hub ingest backfill --from 2026-11-01 --to 2026-11-30 --pdf-limit 50
+uv run hub ingest pdfs --limit 20             # download queued PDFs
+uv run hub ingest runs                        # what ran, when, and what it found
+```
+
+Running a command twice is safe: days already ingested are skipped (`--force` redoes them)
+and nothing is stored or downloaded twice. PDFs go to `data/pdfs/<yymm>/<id>v<n>.pdf`.
+
+With a worker running (`hub worker run`, or Docker), the same ingest runs by itself every
+night at 01:30 US Eastern, and each PDF becomes its own job.
+
 ## Docker
 
 ```bash

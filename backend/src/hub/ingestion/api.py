@@ -18,7 +18,7 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 from hub.ingestion.http import API_URL, ArxivClient, ArxivError
 from hub.ingestion.rss import split_versioned_id
@@ -124,8 +124,14 @@ def _parse_entry(entry: ET.Element) -> ArxivEntry:
     )
 
 
-def parse_api_feed(content: bytes | str) -> tuple[list[ArxivEntry], int]:
-    """Entries in the response and the number of unreadable ones skipped."""
+@dataclass(frozen=True)
+class ApiPage:
+    entries: list[ArxivEntry]
+    skipped: int  # unreadable entries
+    total: int | None  # opensearch:totalResults: matches for the whole query
+
+
+def parse_api_page(content: bytes | str) -> ApiPage:
     try:
         root = ET.fromstring(content)
     except ET.ParseError as e:
@@ -141,7 +147,14 @@ def parse_api_feed(content: bytes | str) -> tuple[list[ArxivEntry], int]:
         except ValueError as e:
             skipped += 1
             log.warning("Skipping API entry: %s", e)
-    return entries, skipped
+    total = root.findtext("opensearch:totalResults", None, _NS)
+    return ApiPage(entries, skipped, int(total) if total and total.isdigit() else None)
+
+
+def parse_api_feed(content: bytes | str) -> tuple[list[ArxivEntry], int]:
+    """Entries in the response and the number of unreadable ones skipped."""
+    page = parse_api_page(content)
+    return page.entries, page.skipped
 
 
 def batched(items: Sequence[str], size: int) -> Iterator[Sequence[str]]:
@@ -172,3 +185,61 @@ async def fetch_metadata(
         missing=missing,
         skipped=skipped,
     )
+
+
+# --- backfill: search by submission date ------------------------------------------------
+
+SEARCH_PAGE_SIZE = 200
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    entries: tuple[ArxivEntry, ...]
+    skipped: int
+    total: int  # what arXiv said matched; more than len(entries) + skipped means pages failed
+
+
+def submitted_query(categories: Iterable[str], day: date) -> str:
+    """Papers first submitted on `day` (00:00-23:59 GMT) in any of the categories."""
+    cats = " OR ".join(f"cat:{c}" for c in categories)
+    stamp = day.strftime("%Y%m%d")
+    return f"({cats}) AND submittedDate:[{stamp}0000 TO {stamp}2359]"
+
+
+async def search_submitted(
+    client: ArxivClient,
+    categories: Iterable[str],
+    day: date,
+    *,
+    page_size: int = SEARCH_PAGE_SIZE,
+) -> SearchResult:
+    """All papers submitted on `day`, page by page (each page is one rate-limited request)."""
+    query = submitted_query(categories, day)
+    found: dict[str, ArxivEntry] = {}
+    skipped = 0
+    total = 0
+    start = 0
+    while True:
+        response = await client.get(
+            API_URL,
+            params={
+                "search_query": query,
+                "start": str(start),
+                "max_results": str(page_size),
+                "sortBy": "submittedDate",
+                "sortOrder": "ascending",
+            },
+        )
+        page = parse_api_page(response.content)
+        total = page.total if page.total is not None else total
+        skipped += page.skipped
+        for entry in page.entries:
+            found.setdefault(entry.arxiv_id, entry)
+        start += len(page.entries) + page.skipped
+        if not page.entries and not page.skipped:
+            if start < total:  # arXiv occasionally returns an empty page mid-way
+                log.warning("arXiv search for %s stopped at %d of %d", day, start, total)
+            break
+        if start >= total:
+            break
+    return SearchResult(tuple(found.values()), skipped, total)

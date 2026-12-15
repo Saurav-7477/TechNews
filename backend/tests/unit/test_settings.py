@@ -60,3 +60,11 @@ def test_arxiv_category_list():
     )
     s = make(database_url="postgresql://u@db/hub", arxiv_categories=" cs.CL, ,stat.ML ")
     assert s.arxiv_category_list == ("cs.CL", "stat.ML")
+
+
+def test_relative_data_dir_is_anchored_at_the_repo_root(tmp_path):
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[3]
+    assert make(database_url="postgresql://u@db/hub").data_dir == repo_root / "data"
+    assert make(database_url="postgresql://u@db/hub", data_dir=tmp_path).data_dir == tmp_path

@@ -18,6 +18,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # Works whether commands run from the repo root or from backend/.
 _ENV_FILES = (".env", "../.env")
 
+# backend/src/hub/core/settings.py -> repo root. Relative DATA_DIR values are resolved here.
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+
 _SCHEME = re.compile(r"^postgres(?:ql)?(?:\+\w+)?://")
 
 
@@ -45,6 +48,10 @@ class Settings(BaseSettings):
     arxiv_timeout_seconds: float = 60.0
     # Comma-separated arXiv categories to follow, e.g. "cs.LG,cs.AI".
     arxiv_categories: str = "cs.LG,cs.AI,cs.CV,cs.MA"
+    # PDFs: download them at all, how many per run (None = all), and the size cap.
+    ingest_pdfs: bool = True
+    pdf_download_limit: int | None = None
+    pdf_max_bytes: int = 100 * 1024 * 1024
 
     # Phase 3 (AI).
     anthropic_api_key: SecretStr | None = None
@@ -57,6 +64,9 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Set DATABASE_URL, or POSTGRES_USER and POSTGRES_DB (plus password/host/port)."
             )
+        if not self.data_dir.is_absolute():
+            # Same folder whether commands run from the repo root or from backend/.
+            self.data_dir = _REPO_ROOT / self.data_dir
         return self
 
     @property

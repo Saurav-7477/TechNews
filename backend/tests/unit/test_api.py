@@ -144,3 +144,68 @@ def test_stats_merge_and_summary():
     assert a.papers_new == 3
     assert a.api_missing == ["x"]
     assert a.summary()["new_versions"] == 1
+
+
+# --- backfill search ----------------------------------------------------------------------
+
+
+def test_submitted_query():
+    from hub.ingestion.api import submitted_query
+
+    assert submitted_query(["cs.LG", "cs.AI"], date(2026, 11, 3)) == (
+        "(cat:cs.LG OR cat:cs.AI) AND submittedDate:[202611030000 TO 202611032359]"
+    )
+
+
+def test_parse_api_page_total():
+    from hub.ingestion.api import parse_api_page
+
+    assert parse_api_page(FIXTURE).total == 2
+
+
+async def test_search_pages_until_total():
+    from support.atom import atom_entry, atom_page
+
+    from hub.ingestion.api import search_submitted
+
+    ids = [f"2611.{n:05d}" for n in range(5)]
+    starts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        query = parse_qs(request.url.query.decode())
+        start, size = int(query["start"][0]), int(query["max_results"][0])
+        starts.append(query["start"][0])
+        assert query["sortBy"] == ["submittedDate"]
+        assert "submittedDate:[202611030000 TO 202611032359]" in query["search_query"][0]
+        return httpx.Response(
+            200, content=atom_page([atom_entry(i) for i in ids[start : start + size]], 5)
+        )
+
+    client = ArxivClient(
+        LocalRateLimiter(0.0, sleep=no_sleep),
+        "tests@example.org",
+        transport=httpx.MockTransport(handler),
+        sleep=no_sleep,
+    )
+    async with client:
+        result = await search_submitted(client, ["cs.LG"], date(2026, 11, 3), page_size=2)
+    assert starts == ["0", "2", "4"]
+    assert [e.arxiv_id for e in result.entries] == ids
+    assert (result.total, result.skipped) == (5, 0)
+
+
+async def test_search_stops_on_an_empty_page():
+    from support.atom import atom_entry, atom_page
+
+    from hub.ingestion.api import search_submitted
+
+    pages = [atom_page([atom_entry("2611.00001")], 3), atom_page([], 3)]
+    client = ArxivClient(
+        LocalRateLimiter(0.0, sleep=no_sleep),
+        "tests@example.org",
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, content=pages.pop(0))),
+        sleep=no_sleep,
+    )
+    async with client:
+        result = await search_submitted(client, ["cs.LG"], date(2026, 11, 3), page_size=1)
+    assert len(result.entries) == 1 and result.total == 3  # the run will be marked partial

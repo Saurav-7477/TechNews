@@ -25,3 +25,9 @@ data/
 
 # Local tool settings
 .claude/settings.local.json
+architecture_docs/*.pdf
+
+# Architecture Doc
+architecture_docs/* 
+!architecture_docs/*.md
+!architecture_docs/adr/

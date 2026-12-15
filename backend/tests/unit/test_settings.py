@@ -49,3 +49,14 @@ def test_missing_database_config_is_an_error():
 def test_url_is_not_leaked_in_repr():
     s = make(database_url="postgresql://u:secret@db/hub")
     assert "secret" not in repr(s)
+
+
+def test_arxiv_category_list():
+    assert make(database_url="postgresql://u@db/hub").arxiv_category_list == (
+        "cs.LG",
+        "cs.AI",
+        "cs.CV",
+        "cs.MA",
+    )
+    s = make(database_url="postgresql://u@db/hub", arxiv_categories=" cs.CL, ,stat.ML ")
+    assert s.arxiv_category_list == ("cs.CL", "stat.ML")

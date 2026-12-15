@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     arxiv_min_interval_seconds: float = 3.0
     arxiv_max_attempts: int = 5
     arxiv_timeout_seconds: float = 60.0
+    # Comma-separated arXiv categories to follow, e.g. "cs.LG,cs.AI".
+    arxiv_categories: str = "cs.LG,cs.AI,cs.CV,cs.MA"
 
     # Phase 3 (AI).
     anthropic_api_key: SecretStr | None = None
@@ -56,6 +58,10 @@ class Settings(BaseSettings):
                 "Set DATABASE_URL, or POSTGRES_USER and POSTGRES_DB (plus password/host/port)."
             )
         return self
+
+    @property
+    def arxiv_category_list(self) -> tuple[str, ...]:
+        return tuple(c.strip() for c in self.arxiv_categories.split(",") if c.strip())
 
     @property
     def _base_url(self) -> str:
